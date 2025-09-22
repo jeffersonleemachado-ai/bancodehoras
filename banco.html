@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Meu Banco de Horas</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f4f8;
+            color: #1e293b;
+        }
+        .container {
+            max-width: 600px;
+        }
+        .card {
+            background-color: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            padding: 24px;
+        }
+        .btn-primary {
+            background-color: #4f46e5;
+            color: #ffffff;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-weight: 600;
+            transition: background-color 0.2s;
+        }
+        .btn-primary:hover {
+            background-color: #4338ca;
+        }
+        .input-field {
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 10px;
+        }
+        .positive-hours {
+            color: #16a34a;
+        }
+        .negative-hours {
+            color: #dc2626;
+        }
+        .accordion-header {
+            cursor: pointer;
+        }
+        .accordion-content {
+            display: none;
+        }
+        .calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 4px;
+        }
+        .calendar-day {
+            text-align: center;
+            padding: 8px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background-color 0.2s, transform 0.1s;
+            border: 1px solid #e2e8f0;
+        }
+        .calendar-day:hover {
+            transform: translateY(-2px);
+        }
+        .calendar-day.sunday, .calendar-day.holiday {
+            background-color: #fffbeb;
+            border-color: #fcd34d;
+        }
+        .calendar-day.today {
+            background-color: #e0e7ff;
+        }
+        .calendar-day.simulated-positive {
+            background-color: #d1fae5;
+        }
+        .calendar-day.simulated-negative {
+            background-color: #fee2e2;
+        }
+        .calendar-day.disabled {
+            color: #9ca3af;
+            background-color: #f9fafb;
+            cursor: not-allowed;
+        }
+        .calendar-day.simulated-positive:hover, .calendar-day.simulated-negative:hover {
+            transform: none;
+        }
+    </style>
+</head>
+<body class="p-4 flex items-center justify-center min-h-screen">
+
+    <div id="captureArea" class="container mx-auto">
+        <div class="card space-y-6">
+            <h1 class="text-3xl font-bold text-center text-indigo-700">Meu Banco de Horas</h1>
+
+            <!-- Seção de Saldo Atual -->
+            <div class="bg-indigo-50 border-l-4 border-indigo-500 rounded-lg p-4 mb-6">
+                <p class="text-lg font-medium text-indigo-800">Seu Saldo Atual:</p>
+                <p id="totalBalance" class="text-4xl font-extrabold text-indigo-700 mt-1">
+                    <span id="balanceText">Calculando...</span>
+                </p>
+                <p class="text-sm text-gray-500 mt-2">ID de Usuário: <span id="userIdDisplay" class="font-mono text-xs"></span></p>
+            </div>
+
+            <!-- Formulário para Saldo Inicial -->
+            <div class="space-y-4">
+                <h2 class="text-xl font-semibold text-gray-700">Saldo Inicial</h2>
+                <div class="flex items-end space-x-2">
+                    <div class="w-full">
+                        <label for="initialBalanceInput" class="block text-sm font-medium text-gray-700">Horas Iniciais</label>
+                        <input type="number" id="initialBalanceInput" class="mt-1 block w-full input-field" placeholder="Ex: 10.5" step="0.5">
+                    </div>
+                    <button id="saveInitialBalance" class="btn-primary py-2 px-4 whitespace-nowrap">Salvar</button>
+                </div>
+            </div>
+
+            <!-- Formulário para adicionar horas -->
+            <form id="hourForm" class="space-y-4">
+                <h2 class="text-xl font-semibold text-gray-700">Adicionar Entrada de Horas</h2>
+                
+                <div>
+                    <label for="inputDate" class="block text-sm font-medium text-gray-700">Data</label>
+                    <input type="date" id="inputDate" class="mt-1 block w-full input-field" required>
+                </div>
+                
+                <div>
+                    <label for="inputHours" class="block text-sm font-medium text-gray-700">Horas</label>
+                    <input type="number" id="inputHours" class="mt-1 block w-full input-field" placeholder="Ex: 8.5 (horas extra) ou -4 (horas a compensar)" step="0.5" required>
+                </div>
+                
+                <div>
+                    <label for="inputDescription" class="block text-sm font-medium text-gray-700">Descrição (Opcional)</label>
+                    <input type="text" id="inputDescription" class="mt-1 block w-full input-field" placeholder="Ex: Hora extra por projeto X">
+                </div>
+                
+                <button type="submit" class="w-full btn-primary">Adicionar Horas</button>
+            </form>
+
+            <!-- Seção de Simulação de Previsão -->
+            <div class="space-y-4">
+                <h2 class="text-xl font-semibold text-gray-700">Simulação de Previsão</h2>
+                <div class="flex items-center justify-between mb-4">
+                    <button id="prevMonth" class="bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-2 px-4 rounded-full transition-colors">&lt;</button>
+                    <h3 id="currentMonthYear" class="text-lg font-bold"></h3>
+                    <button id="nextMonth" class="bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-2 px-4 rounded-full transition-colors">&gt;</button>
+                </div>
+                <div class="calendar-grid text-sm font-semibold text-center mb-2 text-gray-600">
+                    <span>Dom</span><span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span>
+                </div>
+                <div id="calendar" class="calendar-grid"></div>
+                <div id="simulation-balance" class="text-center text-lg font-bold mt-4">
+                    Saldo Previsto: <span id="projectedBalanceText">0.00</span> horas
+                </div>
+                <div class="flex space-x-2 mt-4">
+                    <button id="saveSimulation" class="w-full btn-primary">Salvar Simulação</button>
+                    <button id="resetSimulation" class="w-full btn-primary">Reiniciar Simulação</button>
+                    <button id="generatePDF" class="w-full btn-primary">Gerar PDF</button>
+                </div>
+            </div>
+
+            <!-- Histórico de Entradas -->
+            <div class="space-y-4">
+                <h2 class="text-xl font-semibold text-gray-700">Histórico de Entradas</h2>
+                <div id="entriesList" class="bg-gray-50 rounded-lg p-4">
+                    <p class="text-gray-500 text-center" id="loadingMessage">Carregando histórico...</p>
+                </div>
+            </div>
+            
+            <!-- Modal de confirmação (substitui alert) -->
+            <div id="modal" class="fixed inset-0 bg-gray-600 bg-opacity-50 hidden items-center justify-center p-4">
+                <div class="bg-white rounded-lg p-6 max-w-sm mx-auto shadow-xl text-center">
+                    <p id="modalMessage" class="text-lg font-semibold text-gray-800 mb-4"></p>
+                    <button onclick="document.getElementById('modal').classList.add('hidden')" class="btn-primary w-full">OK</button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Firebase SDK -->
+    <script type="module">
+        // Importações dos módulos do Firebase
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInWithCustomToken, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, collection, onSnapshot, addDoc, setDoc, getDoc, query, orderBy } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Variáveis globais do ambiente Canvas
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        // Inicialização do Firebase
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+        setLogLevel('debug'); // Para depuração
+
+        let userId = null;
+        let initialBalance = 0;
+        let totalHoursFromEntries = 0;
+        let currentSimulationBalance = 0;
+        let simulatedDates = {}; // { 'YYYY-MM-DD': hours }
+
+        // Feriados nacionais do Brasil para 2025
+        const holidays = [
+            '2025-01-01', '2025-03-03', '2025-03-04', '2025-04-18', '2025-04-21',
+            '2025-05-01', '2025-06-19', '2025-09-07', '2025-10-12', '2025-11-02',
+            '2025-11-15', '2025-12-25'
+        ];
+
+        // Variáveis do calendário
+        let currentYear = new Date().getFullYear();
+        let currentMonth = new Date().getMonth();
+
+        // Elementos do DOM
+        const calendarEl = document.getElementById('calendar');
+        const currentMonthYearEl = document.getElementById('currentMonthYear');
+        const prevMonthBtn = document.getElementById('prevMonth');
+        const nextMonthBtn = document.getElementById('nextMonth');
+        const projectedBalanceEl = document.getElementById('projectedBalanceText');
+        const resetSimulationBtn = document.getElementById('resetSimulation');
+        const saveSimulationBtn = document.getElementById('saveSimulation');
+        const generatePDFBtn = document.getElementById('generatePDF');
+
+        // Função para mostrar o modal
+        function showModal(message) {
+            document.getElementById('modalMessage').textContent = message;
+            document.getElementById('modal').classList.remove('hidden');
+            document.getElementById('modal').classList.add('flex');
+        }
+
+        // Função para autenticar o usuário
+        async function authenticateUser() {
+            try {
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                userId = auth.currentUser.uid;
+                document.getElementById('userIdDisplay').textContent = userId;
+                console.log("Autenticação bem-sucedida. User ID:", userId);
+
+                // Iniciar listeners do Firestore após a autenticação
+                listenForInitialBalance();
+                listenForEntries();
+                listenForSimulation();
+
+            } catch (error) {
+                console.error("Erro na autenticação:", error);
+                showModal("Erro ao autenticar. Verifique a conexão.");
+            }
+        }
+        
+        // Função para obter a referência da coleção de horas
+        function getHourBankCollectionRef() {
+            if (!userId) {
+                console.error("User ID não disponível.");
+                return null;
+            }
+            return collection(db, `artifacts/${appId}/users/${userId}/hour_bank`);
+        }
+
+        // Função para obter a referência do saldo inicial
+        function getInitialBalanceDocRef() {
+            if (!userId) {
+                console.error("User ID não disponível.");
+                return null;
+            }
+            return doc(db, `artifacts/${appId}/users/${userId}/initial_balance/current`);
+        }
+        
+        // Função para obter a referência da simulação
+        function getSimulationDocRef() {
+            if (!userId) {
+                console.error("User ID não disponível.");
+                return null;
+            }
+            return doc(db, `artifacts/${appId}/users/${userId}/simulations/current`);
+        }
+        
+        // Listener para o saldo inicial
+        function listenForInitialBalance() {
+            const initialBalanceDocRef = getInitialBalanceDocRef();
+            if (!initialBalanceDocRef) return;
+
+            onSnapshot(initialBalanceDocRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    initialBalance = parseFloat(data.balance) || 0;
+                    document.getElementById('initialBalanceInput').value = initialBalance;
+                    updateTotalBalance();
+                    updateSimulationBalance();
+                }
+            }, (error) => {
+                console.error("Erro ao carregar saldo inicial:", error);
+            });
+        }
+
+        // Listener para as entradas de horas
+        function listenForEntries() {
+            const hourBankRef = getHourBankCollectionRef();
+            if (!hourBankRef) return;
+
+            const q = query(hourBankRef);
+            
+            // Listener em tempo real
+            onSnapshot(q, (querySnapshot) => {
+                const entries = [];
+                totalHoursFromEntries = 0;
+
+                querySnapshot.forEach((doc) => {
+                    const data = doc.data();
+                    entries.push({ id: doc.id, ...data });
+                    totalHoursFromEntries += parseFloat(data.hours || 0);
+                });
+
+                // Agrupa e exibe as entradas por mês
+                displayMonthlyEntries(entries);
+                updateTotalBalance();
+                updateSimulationBalance();
+
+            }, (error) => {
+                console.error("Erro ao carregar dados:", error);
+                showModal("Erro ao carregar os dados. Tente novamente.");
+            });
+        }
+        
+        // Listener para a simulação
+        function listenForSimulation() {
+            const simulationDocRef = getSimulationDocRef();
+            if (!simulationDocRef) return;
+
+            onSnapshot(simulationDocRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    // Converte a string JSON de volta para um objeto
+                    simulatedDates = data.dates ? JSON.parse(data.dates) : {};
+                    currentSimulationBalance = parseFloat(data.balance) || 0;
+                }
+                // Chama a geração do calendário após os dados serem carregados
+                generateCalendar(currentYear, currentMonth);
+                updateSimulationBalance();
+
+            }, (error) => {
+                console.error("Erro ao carregar simulação:", error);
+            });
+        }
+
+        // Função para exibir as entradas agrupadas por mês
+        function displayMonthlyEntries(entries) {
+            const entriesList = document.getElementById('entriesList');
+            entriesList.innerHTML = '';
+            
+            if (entries.length === 0) {
+                entriesList.innerHTML = '<p class="text-gray-500 text-center">Nenhuma entrada ainda.</p>';
+                return;
+            }
+            
+            // Agrupar entradas por mês
+            const monthlyEntries = entries.reduce((acc, entry) => {
+                const date = new Date(entry.date);
+                const monthYear = date.toLocaleString('pt-BR', { month: 'long', year: 'numeric' });
+                if (!acc[monthYear]) {
+                    acc[monthYear] = { entries: [], total: 0 };
+                }
+                acc[monthYear].entries.push(entry);
+                acc[monthYear].total += parseFloat(entry.hours || 0);
+                return acc;
+            }, {});
+
+            // Ordena os meses
+            const sortedMonths = Object.keys(monthlyEntries).sort((a, b) => {
+                const [monthA, yearA] = a.split(' ');
+                const [monthB, yearB] = b.split(' ');
+                return new Date(yearB, getMonthNumber(monthB)) - new Date(yearA, getMonthNumber(monthA));
+            });
+
+            sortedMonths.forEach(month => {
+                const monthData = monthlyEntries[month];
+                const monthTotalClass = monthData.total >= 0 ? 'positive-hours' : 'negative-hours';
+                
+                const monthSection = document.createElement('div');
+                monthSection.className = 'bg-gray-100 p-3 rounded-md mb-2';
+                monthSection.innerHTML = `
+                    <div class="accordion-header flex justify-between items-center font-semibold text-gray-800">
+                        <span>${month}</span>
+                        <span class="${monthTotalClass}">${monthData.total.toFixed(2)} horas</span>
+                    </div>
+                    <div class="accordion-content mt-2 space-y-2"></div>
+                `;
+                
+                const contentDiv = monthSection.querySelector('.accordion-content');
+                monthData.entries.sort((a, b) => new Date(b.date) - new Date(a.date)).forEach(entry => {
+                    const hoursClass = parseFloat(entry.hours) >= 0 ? 'positive-hours' : 'negative-hours';
+                    const entryElement = document.createElement('div');
+                    entryElement.className = 'border-b border-gray-200 py-2 last:border-b-0';
+                    entryElement.innerHTML = `
+                        <p class="font-bold text-gray-800">${entry.date}</p>
+                        <p class="text-sm text-gray-600">${entry.description || 'Sem descrição'}</p>
+                        <p class="font-bold text-lg ${hoursClass}">${parseFloat(entry.hours).toFixed(2)} horas</p>
+                    `;
+                    contentDiv.appendChild(entryElement);
+                });
+                
+                entriesList.appendChild(monthSection);
+                
+                // Adiciona o listener para recolher/expandir
+                monthSection.querySelector('.accordion-header').addEventListener('click', () => {
+                    contentDiv.style.display = contentDiv.style.display === 'block' ? 'none' : 'block';
+                });
+            });
+        }
+        
+        // Função utilitária para obter o número do mês
+        function getMonthNumber(monthName) {
+            const months = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+            return months.indexOf(monthName.toLowerCase());
+        }
+
+        // Função para atualizar o saldo total
+        function updateTotalBalance() {
+            const balanceText = document.getElementById('balanceText');
+            const newTotal = initialBalance + totalHoursFromEntries;
+            balanceText.textContent = newTotal.toFixed(2);
+            if (newTotal >= 0) {
+                balanceText.classList.remove('negative-hours');
+                balanceText.classList.add('positive-hours');
+            } else {
+                balanceText.classList.remove('positive-hours');
+                balanceText.classList.add('negative-hours');
+            }
+        }
+
+        // --- Lógica de Simulação de Calendário ---
+
+        function generateCalendar(year, month) {
+            calendarEl.innerHTML = '';
+            const date = new Date(year, month, 1);
+            const firstDayIndex = date.getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            const today = new Date();
+            const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
+
+            currentMonthYearEl.textContent = new Date(year, month).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+
+            // Células vazias para preencher o início do mês
+            for (let i = 0; i < firstDayIndex; i++) {
+                const dayEl = document.createElement('div');
+                dayEl.classList.add('calendar-day', 'disabled');
+                calendarEl.appendChild(dayEl);
+            }
+
+            // Células para cada dia do mês
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dayEl = document.createElement('div');
+                dayEl.classList.add('calendar-day');
+                dayEl.textContent = day;
+
+                const fullDate = new Date(year, month, day);
+                const dateString = fullDate.toISOString().split('T')[0];
+                dayEl.dataset.date = dateString;
+                
+                // Adiciona classes para estilo
+                if (isCurrentMonth && day === today.getDate()) {
+                    dayEl.classList.add('today');
+                }
+                if (fullDate.getDay() === 0) {
+                    dayEl.classList.add('sunday');
+                }
+                if (holidays.includes(dateString)) {
+                    dayEl.classList.add('holiday');
+                }
+
+                // Aplica estilo de simulação se já foi clicado
+                if (simulatedDates[dateString]) {
+                    if (simulatedDates[dateString] > 0) {
+                         dayEl.classList.add('simulated-positive');
+                    } else {
+                        dayEl.classList.add('simulated-negative');
+                    }
+                }
+                
+                dayEl.addEventListener('click', handleDayClick);
+                calendarEl.appendChild(dayEl);
+            }
+        }
+        
+        // Manipulador de clique no dia do calendário
+        function handleDayClick(e) {
+            const dayEl = e.currentTarget;
+            const dateString = dayEl.dataset.date;
+            
+            if (!dateString) return;
+
+            let hoursToAdd = 0;
+            if (dayEl.classList.contains('sunday') || dayEl.classList.contains('holiday')) {
+                hoursToAdd = 8;
+            } else {
+                hoursToAdd = -8;
+            }
+
+            // Se já foi simulado, remove a simulação
+            if (simulatedDates[dateString]) {
+                currentSimulationBalance -= simulatedDates[dateString];
+                delete simulatedDates[dateString];
+                dayEl.classList.remove('simulated-positive', 'simulated-negative');
+            } else {
+                // Adiciona a simulação
+                currentSimulationBalance += hoursToAdd;
+                simulatedDates[dateString] = hoursToAdd;
+                if (hoursToAdd > 0) {
+                    dayEl.classList.add('simulated-positive');
+                } else {
+                    dayEl.classList.add('simulated-negative');
+                }
+            }
+            
+            updateSimulationBalance();
+        }
+
+        // Atualiza o saldo da simulação
+        function updateSimulationBalance() {
+            const total = initialBalance + totalHoursFromEntries + currentSimulationBalance;
+            projectedBalanceEl.textContent = total.toFixed(2);
+            if (total >= 0) {
+                projectedBalanceEl.classList.remove('negative-hours');
+                projectedBalanceEl.classList.add('positive-hours');
+            } else {
+                projectedBalanceEl.classList.remove('positive-hours');
+                projectedBalanceEl.classList.add('negative-hours');
+            }
+        }
+        
+        // Navegação do calendário
+        prevMonthBtn.addEventListener('click', () => {
+            currentMonth--;
+            if (currentMonth < 0) {
+                currentMonth = 11;
+                currentYear--;
+            }
+            generateCalendar(currentYear, currentMonth);
+        });
+
+        nextMonthBtn.addEventListener('click', () => {
+            currentMonth++;
+            if (currentMonth > 11) {
+                currentMonth = 0;
+                currentYear++;
+            }
+            generateCalendar(currentYear, currentMonth);
+        });
+
+        // Reset da simulação
+        resetSimulationBtn.addEventListener('click', () => {
+            currentSimulationBalance = 0;
+            simulatedDates = {};
+            generateCalendar(currentYear, currentMonth); // Regenera para remover estilos
+            updateSimulationBalance();
+        });
+
+        // Salvar simulação no Firestore
+        saveSimulationBtn.addEventListener('click', async () => {
+            const simulationDocRef = getSimulationDocRef();
+            if (!simulationDocRef) {
+                showModal("Erro: Não foi possível obter a referência para salvar a simulação.");
+                return;
+            }
+            try {
+                // Converte o objeto de datas em uma string JSON para salvar no Firestore
+                await setDoc(simulationDocRef, {
+                    dates: JSON.stringify(simulatedDates),
+                    balance: currentSimulationBalance,
+                    timestamp: new Date()
+                });
+                showModal("Simulação salva com sucesso!");
+            } catch (error) {
+                console.error("Erro ao salvar simulação:", error);
+                showModal("Erro ao salvar a simulação. Tente novamente.");
+            }
+        });
+
+        // Gerar PDF do relatório
+        generatePDFBtn.addEventListener('click', () => {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            const reportData = getReportData();
+
+            let y = 10;
+            const lineHeight = 10;
+            
+            doc.setFontSize(16);
+            doc.text("Relatório de Simulação do Banco de Horas", 10, y);
+            y += lineHeight * 2;
+
+            doc.setFontSize(12);
+            doc.text(`Saldo Inicial: ${initialBalance.toFixed(2)} horas`, 10, y);
+            y += lineHeight;
+            doc.text(`Saldo de Entradas (Atuais): ${totalHoursFromEntries.toFixed(2)} horas`, 10, y);
+            y += lineHeight;
+
+            y += lineHeight;
+            doc.setFontSize(14);
+            doc.text(`Resumo da Simulação: ${currentSimulationBalance.toFixed(2)} horas`, 10, y);
+            y += lineHeight;
+
+            doc.setFontSize(12);
+            const sortedDates = Object.keys(simulatedDates).sort();
+            if (sortedDates.length > 0) {
+                sortedDates.forEach(date => {
+                    const hours = simulatedDates[date];
+                    const formattedHours = hours > 0 ? `+${hours}` : hours;
+                    doc.text(`${date}: ${formattedHours} horas`, 15, y);
+                    y += lineHeight;
+                });
+            } else {
+                doc.text("Nenhum dia simulado ainda.", 15, y);
+                y += lineHeight;
+            }
+            
+            y += lineHeight;
+            doc.setFontSize(16);
+            doc.text(`Saldo Total Previsto: ${(initialBalance + totalHoursFromEntries + currentSimulationBalance).toFixed(2)} horas`, 10, y);
+
+            doc.save("relatorio_banco_de_horas.pdf");
+            showModal("Relatório em PDF gerado com sucesso!");
+        });
+        
+        function getReportData() {
+            const sortedDates = Object.keys(simulatedDates).sort();
+            const report = {
+                initialBalance: initialBalance.toFixed(2),
+                currentEntriesBalance: totalHoursFromEntries.toFixed(2),
+                simulationSummary: currentSimulationBalance.toFixed(2),
+                simulatedEntries: [],
+                finalBalance: (initialBalance + totalHoursFromEntries + currentSimulationBalance).toFixed(2)
+            };
+
+            sortedDates.forEach(date => {
+                const hours = simulatedDates[date];
+                report.simulatedEntries.push({ date, hours });
+            });
+
+            return report;
+        }
+
+        // Manipulador de envio do formulário de horas
+        document.getElementById('hourForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const date = document.getElementById('inputDate').value;
+            const hours = document.getElementById('inputHours').value;
+            const description = document.getElementById('inputDescription').value;
+
+            if (!date || !hours) {
+                showModal("Por favor, preencha a data e as horas.");
+                return;
+            }
+            
+            const hourBankRef = getHourBankCollectionRef();
+            if (!hourBankRef) {
+                showModal("Erro: Não foi possível obter a referência da coleção.");
+                return;
+            }
+
+            try {
+                await addDoc(hourBankRef, {
+                    date: date,
+                    hours: parseFloat(hours),
+                    description: description || null,
+                    timestamp: new Date()
+                });
+                
+                showModal("Entrada adicionada com sucesso!");
+                document.getElementById('hourForm').reset();
+            } catch (error) {
+                console.error("Erro ao adicionar documento:", error);
+                showModal("Erro ao salvar a entrada. Tente novamente.");
+            }
+        });
+
+        // Manipulador para salvar o saldo inicial
+        document.getElementById('saveInitialBalance').addEventListener('click', async () => {
+            const balanceInput = document.getElementById('initialBalanceInput').value;
+            const newBalance = parseFloat(balanceInput);
+            
+            if (isNaN(newBalance)) {
+                showModal("Por favor, insira um valor numérico para o saldo inicial.");
+                return;
+            }
+
+            const initialBalanceDocRef = getInitialBalanceDocRef();
+            if (!initialBalanceDocRef) {
+                showModal("Erro: Não foi possível obter a referência do saldo inicial.");
+                return;
+            }
+
+            try {
+                await setDoc(initialBalanceDocRef, { balance: newBalance });
+                showModal("Saldo inicial salvo com sucesso!");
+            } catch (error) {
+                console.error("Erro ao salvar saldo inicial:", error);
+                showModal("Erro ao salvar o saldo inicial. Tente novamente.");
+            }
+        });
+
+        // Inicia a autenticação quando a página carrega
+        authenticateUser();
+    </script>
+</body>
+</html>
